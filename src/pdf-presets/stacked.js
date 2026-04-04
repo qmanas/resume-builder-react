@@ -132,7 +132,7 @@ function renderCustomSection(doc, sectionConfig, data, accentColor) {
 export async function renderPdf({ data, title, sections = [], accentColor = DEFAULT_ACCENT }) {
   const { doc, chunks } = startDocument({ margin: 36 });
 
-  doc.font('Helvetica-Bold').fontSize(26).fillColor('#0F172A').text(DEFAULT_NAME);
+  doc.font('Helvetica-Bold').fontSize(26).fillColor('#0F172A').text(data.contact.name || DEFAULT_NAME);
   doc.font('Helvetica').fontSize(11.5).fillColor(accentColor).text(title);
   doc.moveDown(0.2);
   doc.font('Helvetica').fontSize(8.5).fillColor('#4B5563').text(data.contact.location);

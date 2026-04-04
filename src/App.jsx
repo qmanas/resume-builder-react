@@ -6,11 +6,13 @@ const ONBOARDING_KEY = 'resume_variant_builder_onboarding_seen';
 const DEFAULT_SETTINGS = {
   accentColor: '#2E7D32',
   pdfPreset: 'classic',
+  personalized: false,
 };
 const MASTER_PRESET_KEY = 'master';
-const BUILTIN_PRESET_KEYS = ['fs', 'cold', 'warm', 'flutter', 'ai', 'wp', 'upwork'];
+const BUILTIN_PRESET_KEYS = ['fs', 'ai'];
 const DEFAULT_NAME = 'Alex Morgan';
 const CONTACT = {
+  name: 'Alex Morgan',
   email: 'alex.morgan@example.com',
   phone: '+1 (555) 010-2048',
   location: 'Austin, TX',
@@ -19,13 +21,8 @@ const CONTACT = {
 };
 const EDUCATION = 'B.S. in Information Systems — North Valley University  |  2018 - 2022';
 const PRESET_TITLES = {
-  cold: 'Senior Full-Stack Engineer',
-  warm: 'Software Developer & Systems Architect',
-  flutter: 'Flutter Developer & Full-Stack Engineer',
-  ai: 'Senior Full-Stack Engineer - AI & Data Platforms',
-  wp: 'WordPress Plugin Developer & Full-Stack Engineer',
   fs: 'Senior Full-Stack Engineer',
-  upwork: 'Senior Full-Stack Engineer - AI & Data Platforms',
+  ai: 'Senior Full-Stack Engineer - AI & Data Platforms',
 };
 const SECTION_TITLES = {
   profile: 'Profile',
@@ -140,6 +137,8 @@ function clone(value) {
 function buildPresetFromData(data, title, sections = createDefaultSections()) {
   return {
     title,
+    contact: clone(data.contact),
+    education: data.education,
     profile: data.profile,
     experience: clone(data.experience),
     projects: clone(data.projects),
@@ -177,13 +176,14 @@ function normalizeBullets(value) {
 
 function createImportTemplate() {
   return {
-    name: 'NA',
+    name: 'Role Headline (e.g. Senior Full-Stack Engineer)',
     contact: {
-      email: 'NA',
-      phone: 'NA',
-      location: 'NA',
-      github: 'NA',
-      linkedin: 'NA',
+      name: 'Person Name',
+      email: 'Email',
+      phone: 'Phone',
+      location: 'Location',
+      github: 'GitHub URL',
+      linkedin: 'LinkedIn URL',
     },
     education: 'NA',
     profile: 'NA',
@@ -235,14 +235,27 @@ function buildImportPrompt(template) {
     'The field "notes" is plain notes text.',
     'The field "noteBullets" is a bullet-list notes section.',
     '',
+    '## Multi-Preset Support',
+    'Generate multiple resume versions only if the user has provided multiple resume sources (e.g. a Flutter version and a Backend version) or has explicitly asked to create specific variations.',
+    'In such cases, wrap them in a top-level "presets" object like this:',
+    '```json',
+    '{',
+    '  "presets": {',
+    '    "master": { ... first resume ... },',
+    '    "flutter": { ... second resume ... }',
+    '  }',
+    '}',
+    '```',
+    'Otherwise, if only one resume version is provided, return a single flat resume object mapping that content directly.',
+    '',
     'Markdown mapping guide:',
     '',
     '# Resume Builder Import Shape',
     '',
     'The imported JSON maps into the builder like this:',
     '',
-    '- `name` -> resume headline/title shown under the person name in the PDF',
-    '- `contact` -> top contact row',
+    '- `name` -> resume headline/title (e.g. "Senior Full-Stack Engineer")',
+    '- `contact` -> contact info (including `name` for the person\'s full name, plus email, phone, location, github, linkedin)',
     '- `education` -> education section',
     '- `profile` -> profile summary section',
     '- `experience[]` -> experience cards',
@@ -302,6 +315,7 @@ function normalizeImportedResume(raw) {
     title: stringValue(source.name ?? source.title, PRESET_TITLES.fs),
     data: {
       contact: {
+        name: stringValue(source.contact?.name ?? source.contact?.fullName),
         email: stringValue(source.contact?.email),
         phone: stringValue(source.contact?.phone),
         location: stringValue(source.contact?.location),
@@ -352,6 +366,7 @@ function normalizeImportedBundle(raw) {
   const data = raw?.data && typeof raw.data === 'object'
     ? {
         contact: {
+          name: stringValue(raw.data.contact?.name),
           email: stringValue(raw.data.contact?.email),
           phone: stringValue(raw.data.contact?.phone),
           location: stringValue(raw.data.contact?.location),
@@ -400,8 +415,8 @@ function createDataFromPreset(key, customPresets = {}) {
   const presets = getPresetMap(customPresets);
   const preset = clone(presets[key] || presets.fs);
   return {
-    contact: clone(CONTACT),
-    education: EDUCATION,
+    contact: preset.contact ? clone(preset.contact) : clone(CONTACT),
+    education: preset.education !== undefined ? preset.education : EDUCATION,
     profile: preset.profile || '',
     experience: preset.experience || [],
     projects: preset.projects || [],
@@ -453,11 +468,11 @@ function App() {
 
   const [customPresets, setCustomPresets] = useState(initialCustomPresets);
   const [currentPreset, setCurrentPreset] = useState(initialState?.currentPreset || MASTER_PRESET_KEY);
+  const [presetSelection, setPresetSelection] = useState(initialState?.currentPreset || MASTER_PRESET_KEY);
   const [currentSection, setCurrentSection] = useState(initialState?.currentSection || 'profile');
   const [sections, setSections] = useState(initialState?.sections || createDefaultSections());
   const [data, setData] = useState(initialState?.data || createDemoData());
-  const [outputName, setOutputName] = useState(initialState?.outputName || 'alex_morgan_resume');
-  const [saveAsPreset, setSaveAsPreset] = useState(false);
+  const [outputName, setOutputName] = useState(initialState?.outputName || 'resume_variant_builder_export');
   const [settings, setSettings] = useState(initialState?.settings || DEFAULT_SETTINGS);
   const [status, setStatus] = useState({ message: '', tone: '' });
   const [exportDialog, setExportDialog] = useState({ open: false, fileName: '' });
@@ -494,16 +509,27 @@ function App() {
   }, [settings.accentColor]);
 
   useEffect(() => {
-    if (BUILTIN_PRESET_KEYS.includes(currentPreset)) return;
-    setCustomPresets((prev) => ({
-      ...prev,
-      [currentPreset]: buildPresetFromData(
-        data,
-        prev[currentPreset]?.title || titleForPreset(currentPreset, prev),
-        sections
-      ),
-    }));
-  }, [currentPreset, data, sections]);
+    setPresetSelection(currentPreset);
+  }, [currentPreset]);
+
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (!reg) return;
+        reg.onupdatefound = () => {
+          const worker = reg.installing;
+          if (!worker) return;
+          worker.onstatechange = () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+              if (window.confirm('New version available! Reload to update?')) {
+                window.location.reload();
+              }
+            }
+          };
+        };
+      });
+    }
+  }, []);
 
   useEffect(() => {
     setPdfPresets(browserPdfPresets);
@@ -512,28 +538,18 @@ function App() {
     }
   }, []);
 
+
+
   const presetOptions = useMemo(() => {
     const customKeys = Object.keys(customPresets)
       .filter((key) => !BUILTIN_PRESET_KEYS.includes(key) && key !== MASTER_PRESET_KEY)
       .sort();
-    return [MASTER_PRESET_KEY, ...BUILTIN_PRESET_KEYS, ...customKeys];
-  }, [customPresets]);
+    const builtins = settings.personalized ? [] : BUILTIN_PRESET_KEYS;
+    return [MASTER_PRESET_KEY, ...builtins, ...customKeys];
+  }, [customPresets, settings.personalized]);
 
   function updateData(updater) {
     setData((prev) => updater(clone(prev)));
-  }
-
-  function loadPreset(key) {
-    if (!getPresetMap(customPresets)[key]) return;
-    if (!window.confirm(`Replace the editor data with the "${key}" preset?`)) return;
-    setCurrentPreset(key);
-    setSections(createSectionsFromPreset(key, customPresets));
-    setData((prev) => ({
-      ...createDataFromPreset(key, customPresets),
-      contact: clone(prev.contact),
-      education: prev.education,
-    }));
-    setStatus({ message: `Loaded ${key} preset`, tone: 'ok' });
   }
 
   function saveCurrentAsPreset(name) {
@@ -542,16 +558,35 @@ function App() {
     const nextPreset = buildPresetFromData(data, titleForPreset(currentPreset, customPresets), sections);
     setCustomPresets((prev) => ({ ...prev, [presetName]: nextPreset }));
     setCurrentPreset(presetName);
+    setPresetSelection(presetName);
     return presetName;
   }
 
-  function savePresetNow() {
-    const suggestedName =
-      currentPreset === MASTER_PRESET_KEY
+  function loadPreset(key) {
+    if (!getPresetMap(customPresets)[key]) return;
+    if (!window.confirm(`Replace the editor data with the "${key}" preset?`)) return;
+    setCurrentPreset(key);
+    setPresetSelection(key);
+    setSections(createSectionsFromPreset(key, customPresets));
+    setData(createDataFromPreset(key, customPresets));
+    setStatus({ message: `Loaded ${key} preset`, tone: 'ok' });
+  }
+
+  function savePreset() {
+    if (BUILTIN_PRESET_KEYS.includes(currentPreset) || currentPreset === MASTER_PRESET_KEY) {
+      return savePresetAs();
+    }
+    const savedPresetName = saveCurrentAsPreset(currentPreset);
+    setStatus({ message: `Updated preset "${savedPresetName}"`, tone: 'ok' });
+  }
+
+  function savePresetAs() {
+    const isSpecial = BUILTIN_PRESET_KEYS.includes(currentPreset) || currentPreset === MASTER_PRESET_KEY;
+    const suggestedName = isSpecial
+      ? currentPreset === MASTER_PRESET_KEY
         ? 'master'
-        : !BUILTIN_PRESET_KEYS.includes(currentPreset)
-          ? currentPreset
-          : normalizeName(outputName) || currentPreset;
+        : normalizeName(outputName) || currentPreset
+      : `${currentPreset}_variant`;
     const nextName = window.prompt('Save preset as', suggestedName);
     if (nextName === null) return;
     const savedPresetName = saveCurrentAsPreset(nextName);
@@ -559,7 +594,7 @@ function App() {
       setStatus({ message: 'Preset name is required', tone: 'err' });
       return;
     }
-    setStatus({ message: `Saved preset "${savedPresetName}"`, tone: 'ok' });
+    setStatus({ message: `Created preset "${savedPresetName}"`, tone: 'ok' });
   }
 
   function activeSection() {
@@ -671,7 +706,8 @@ function App() {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `${normalizeName(outputName) || 'resume_builder_export'}.json`;
+      const exportName = normalizeName(data.contact.name) || 'resume_variant_builder_export';
+      anchor.download = `${exportName}.json`;
       anchor.click();
       URL.revokeObjectURL(url);
       setStatus({ message: 'Exported presets JSON', tone: 'ok' });
@@ -683,37 +719,64 @@ function App() {
   function importFromJson() {
     try {
       const parsed = JSON.parse(importPayload);
+
+      // 1. Full bundle import
       if (parsed?.type === 'resume-builder-export') {
         const bundle = normalizeImportedBundle(parsed);
         setCustomPresets(bundle.customPresets);
         setCurrentPreset(bundle.currentPreset);
+        setPresetSelection(bundle.currentPreset);
         setCurrentSection(bundle.currentSection);
         setData(bundle.data);
         setSections(bundle.sections);
         setOutputName(bundle.outputName);
-        setSettings(bundle.settings);
-        setImportPayload('');
-        setSettingsDialogOpen(false);
-        setSettingsPage('general');
-        setStatus({ message: 'Imported presets bundle', tone: 'ok' });
+        setSettings({ ...bundle.settings, personalized: true });
+        finishImport('Imported presets bundle');
         return;
       }
+
+      // 2. Multi-preset import via AI
+      if (parsed?.presets && typeof parsed.presets === 'object') {
+        const entries = Object.entries(parsed.presets);
+        const newPresets = {};
+        entries.forEach(([key, val]) => {
+          const norm = normalizeImportedResume(val);
+          newPresets[key] = buildPresetFromData(norm.data, norm.title, norm.sections);
+        });
+        setCustomPresets(newPresets);
+        const firstKey = entries.some(([k]) => k === MASTER_PRESET_KEY) ? MASTER_PRESET_KEY : entries[0][0];
+        const initial = normalizeImportedResume(parsed.presets[firstKey]);
+        setData(initial.data);
+        setSections(initial.sections);
+        setCurrentPreset(firstKey);
+        setPresetSelection(firstKey);
+        setSettings((prev) => ({ ...prev, personalized: true }));
+        finishImport('Imported multiple variants');
+        return;
+      }
+
+      // 3. Single resume import via AI
       const imported = normalizeImportedResume(parsed);
       setData(imported.data);
       setSections(imported.sections);
       setCurrentSection('profile');
-      setCustomPresets((prev) => ({
-        ...prev,
+      setCustomPresets({
         [MASTER_PRESET_KEY]: buildPresetFromData(imported.data, imported.title, imported.sections),
-      }));
+      });
       setCurrentPreset(MASTER_PRESET_KEY);
-      setImportPayload('');
-      setSettingsDialogOpen(false);
-      setSettingsPage('general');
-      setStatus({ message: 'Imported resume JSON', tone: 'ok' });
+      setPresetSelection(MASTER_PRESET_KEY);
+      setSettings((prev) => ({ ...prev, personalized: true }));
+      finishImport('Imported resume JSON');
     } catch (error) {
       setStatus({ message: `Import failed: ${error.message}`, tone: 'err' });
     }
+  }
+
+  function finishImport(msg) {
+    setImportPayload('');
+    setSettingsDialogOpen(false);
+    setSettingsPage('general');
+    setStatus({ message: msg, tone: 'ok' });
   }
 
   function finishOnboarding(openImport = false) {
@@ -927,12 +990,6 @@ function App() {
     setIsGenerating(true);
     setStatus({ message: 'Building PDF…', tone: '' });
 
-    let savedPresetName = '';
-    if (saveAsPreset) {
-      savedPresetName = saveCurrentAsPreset(fileName);
-      setSaveAsPreset(false);
-    }
-
     try {
       let blob;
       try {
@@ -987,14 +1044,7 @@ function App() {
       }
 
       setStatus({
-        message:
-          mode === 'saveAs'
-            ? savedPresetName
-              ? `Saved as ${fileName}.pdf + preset "${savedPresetName}"`
-              : `Saved as ${fileName}.pdf`
-            : savedPresetName
-              ? `Downloaded ${fileName}.pdf + preset "${savedPresetName}"`
-              : `Downloaded ${fileName}.pdf`,
+        message: mode === 'saveAs' ? `Saved as ${fileName}.pdf` : `Downloaded ${fileName}.pdf`,
         tone: 'ok',
       });
       setExportDialog({ open: false, fileName: '' });
@@ -1257,7 +1307,7 @@ function App() {
             target="_blank"
             rel="noreferrer"
           >
-            Donate on Ko-fi
+            Support on Ko-fi
           </a>
           <button
             className="footerBtn"
@@ -1277,6 +1327,7 @@ function App() {
             <GithubIcon />
             <span>qmanas</span>
           </a>
+          <div className="versionText">v1.0.0</div>
         </div>
       </aside>
 
@@ -1285,7 +1336,7 @@ function App() {
           <div className="toolbarTitle">{activeSection()?.label || 'Section'}</div>
           <div className="variantGroup">
             <span className="variantLabel">Preset</span>
-            <select className="input compact" value={currentPreset} onChange={(event) => setCurrentPreset(event.target.value)}>
+            <select className="input compact" value={presetSelection} onChange={(event) => setPresetSelection(event.target.value)}>
                   {presetOptions.map((key) => (
                 <option key={key} value={key}>
                   {key}
@@ -1293,19 +1344,18 @@ function App() {
                 </option>
               ))}
             </select>
-            <button className="button secondary" onClick={() => loadPreset(currentPreset)}>Load</button>
+            <button className="button secondary" onClick={() => loadPreset(presetSelection)}>Load</button>
           </div>
           <div className="variantGroup">
             <span className="variantLabel">Output</span>
             <input className="input compact" value={outputName} onChange={(event) => setOutputName(event.target.value)} />
           </div>
-          <label className="checkboxWrap">
-            <input type="checkbox" checked={saveAsPreset} onChange={(event) => setSaveAsPreset(event.target.checked)} />
-            Save as preset
-          </label>
           <div className={`status ${status.tone}`}>{status.message}</div>
-          <button className="button secondary" onClick={savePresetNow}>
-            Save Preset
+          <button className="button secondary" onClick={savePreset}>
+            Save
+          </button>
+          <button className="button secondary" onClick={savePresetAs}>
+            Save As...
           </button>
           <button className="button" onClick={() => setExportDialog({ open: true, fileName: normalizeName(outputName) || 'resume_export' })}>
             Generate PDF
@@ -1480,6 +1530,18 @@ function App() {
                           }
                         />
                       </div>
+                    </div>
+                    <div className="field">
+                      <label className="checkboxWrap">
+                        <input
+                          type="checkbox"
+                          checked={!settings.personalized}
+                          onChange={(event) =>
+                            setSettings((prev) => ({ ...prev, personalized: !event.target.checked }))
+                          }
+                        />
+                        Show Built-in Demo Variants (Alex Morgan)
+                      </label>
                     </div>
                   </>
                 ) : (

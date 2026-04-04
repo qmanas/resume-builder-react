@@ -183,6 +183,13 @@ select {
   text-decoration: none;
 }
 
+.versionText {
+  font-size: 10px;
+  color: #999;
+  text-align: center;
+  margin-top: 4px;
+}
+
 .main {
   flex: 1;
   display: flex;
