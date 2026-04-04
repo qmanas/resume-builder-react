@@ -1,105 +1,60 @@
-# Resume Variant Builder
+# 📄 Resume Variant Builder (FOSS)
 
-Make new variants of your CV's as needed.
+**Build multiple variants of your resume from a single ground truth—locally and privately.**
 
-This is a basic resume-variant editor built with React on the frontend and a small Node/Express PDF server. It is meant to stay simple: edit structured resume content, save variants, and export PDFs with a small set of layout presets.
+Designed for the modern job hunt where one size doesn't fit all. Use this to quickly tailor specialized CVs (e.g., Flutter, Backend, AI/RAG) from your master resume without hitting LLM credit limits or losing layout control.
 
-## What It Does
+## ✨ Key Features
 
-- Lets you edit a resume as structured sections instead of rewriting a full document every time.
-- Supports multiple saved presets/variants, including a `master` preset.
-- Exports PDF resumes from server-side layout presets.
-- Includes a prompt-based import flow for turning a master resume into structured JSON using any LLM.
-- Includes a JSON export/import flow for backing up and restoring your app state and presets.
-- Supports section ordering, section deletion, custom sections, and basic notes sections.
-- Allows switching between PDF layout presets from settings.
+- 🔒 **Privacy-First**: Entirely local-first. No servers, no tracking, no analytics. Your data stays in your browser.
+- 📱 **Local-First PWA**: Works offline and can be installed as a standalone app on your desktop or mobile.
+- 🤖 **AI-Assisted Import**: Use any LLM (Claude, ChatGPT, Gemini) with our built-in prompt to instantly turn your existing PDF/Text resume into structured JSON.
+- 📑 **Variant Management**: Distinct **Save** and **Save As...** workflow. Create a "Master" and branch off into as many role-specific variants as you need.
+- 🎨 **Multi-Layout PDF**: Generate professional PDFs natively in the browser using PDFKit. No server-side rendering required.
+- 🧹 **Personalized Mode**: One-click import clears out demo data and hides built-in examples, giving you a clean slate for your own career.
 
-## What It Does Not Try To Be
+## 💪 Tech Stack
 
-- Not a full hosted SaaS.
-- Not a collaborative multi-user app.
-- Not a polished design system.
-- Not an AI service by itself.
+- **React** (Vite-powered)
+- **PDFKit** (Natively bundled for browser rendering)
+- **Vanilla CSS** (Premium, custom design system)
+- **Service Workers** (For offline-first capabilities)
 
-The goal is a practical local-first tool that is easy to tweak and contribute to.
+## 🚀 Getting Started
 
-## Tech Stack
-
-- React
-- Vite
-- Express
-- PDFKit
-
-## Run Locally
-
-1. Install dependencies:
+### 1. Run Locally
 
 ```bash
+# Install dependencies
 npm install
-```
 
-2. Start the app:
-
-```bash
+# Start the dev server
 npm run dev
 ```
 
-3. Open the client URL shown by Vite, usually:
+Open `http://localhost:5173` to start building.
 
-```text
-http://localhost:5173
-```
+### 2. The Workflow
 
-The PDF server runs alongside the frontend during development.
+1. **Import Ground Truth**: Go to **Settings > Import**, copy the AI prompt, and give it to your favorite LLM along with your current resume.
+2. **Setup Master**: Paste the resulting JSON back into the app. This becomes your `Master` preset and hides the sample data.
+3. **Branch Variants**:
+   - Edit the content to target a specific role (e.g., "Senior Flutter Engineer").
+   - Click **Save As...** and name it "Flutter".
+   - Your `Master` stays untouched, and you now have a specialized "Flutter" variant ready for PDF export.
+4. **Export**: Choose a layout preset (Classic, Stacked, etc.) and hit **Generate PDF**.
 
-## Build
+## 🛠 Contributing
 
-```bash
-npm run build
-```
+This is a FOSS project! We welcome PRs for:
+- 🖋 **New PDF Layouts**: Add templates in `src/pdf-presets/`.
+- ✨ **UI/UX Polishing**: Enhancements to the React editor.
+- 🧩 **Bug Fixes**: Help us keep the local storage and PWA logic robust.
 
-## How To Use
+## 📝 License
 
-1. Open the app.
-2. Edit the `master` preset or load one of the sample variants.
-3. Add, rename, reorder, or delete sections as needed.
-4. Save your current state as a preset with `Save Preset`.
-5. Generate a PDF using the current content and selected PDF layout preset.
+Distributed under the MIT License. See `LICENSE` for more information.
 
-## Import Options
+---
+Built by [qmanas](https://github.com/qmanas) | [Support on Ko-fi](https://ko-fi.com/qmanas)
 
-There are two import paths inside Settings:
-
-- LLM-assisted import:
-  Copy the provided prompt, paste it into ChatGPT/Claude/Gemini along with your resume, then paste the returned JSON back into the app.
-- Full bundle import:
-  Paste a previously exported app JSON bundle to restore presets, settings, layout, and current content.
-
-## Export Options
-
-- `Export All Presets` downloads one JSON bundle containing presets, current data, section layout, output name, and settings.
-- That same exported JSON can be pasted back into the import box later.
-
-## PDF Layout Presets
-
-PDF layouts live in:
-
-```text
-server/resume-presets
-```
-
-Each preset is just a server-side renderer module. New layout pull requests can be added by creating a new file in that folder and exporting:
-
-- a `preset` object
-- a `renderPdf()` function
-
-Current examples:
-
-- `classic`
-- `stacked`
-
-## Notes
-
-- Browser storage is used for local persistence.
-- The app ships with demo data by default.
-- The included sample presets are placeholders meant to show structure, not real resumes.

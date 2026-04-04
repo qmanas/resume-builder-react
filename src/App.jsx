@@ -991,30 +991,13 @@ function App() {
     setStatus({ message: 'Building PDF…', tone: '' });
 
     try {
-      let blob;
-      try {
-        blob = await renderPdfInBrowser({
-          data,
-          sections,
-          title: titleForPreset(currentPreset, customPresets),
-          accentColor: settings.accentColor,
-          pdfPreset: settings.pdfPreset,
-        });
-      } catch (browserError) {
-        const response = await fetch('/api/generate-pdf', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            data,
-            sections,
-            title: titleForPreset(currentPreset, customPresets),
-            accentColor: settings.accentColor,
-            pdfPreset: settings.pdfPreset,
-          }),
-        });
-        if (!response.ok) throw browserError;
-        blob = await response.blob();
-      }
+      const blob = await renderPdfInBrowser({
+        data,
+        sections,
+        title: titleForPreset(currentPreset, customPresets),
+        accentColor: settings.accentColor,
+        pdfPreset: settings.pdfPreset,
+      });
 
       if (mode === 'saveAs' && window.showSaveFilePicker) {
         try {
